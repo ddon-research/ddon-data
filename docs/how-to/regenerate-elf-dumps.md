@@ -8,7 +8,7 @@ This page is for anyone who must rebuild or check the static dump set of `DDOORB
 | --- | --- | --- |
 | `orbis-bin` (Orbis SDK 12.000) | 12.00.0.2 | SCE-specific structures: file and program headers, sections, the dynamic table and dynlib data, dynamic symbols and NIDs, relocations, stack sizes, `.sceversion`. It is the only tool that names the SCE segment types and dynamic tags and reads the SCE symbol and relocation tables. |
 | `orbis-strings` (Orbis SDK 12.000) | binutils 2.22, Orbis 12.00.0.540 | String constants |
-| LLVM: `llvm-readelf`, `llvm-objdump`, `llvm-dwarfdump`, `llvm-nm`, `llvm-objcopy` | 23.1.3 (MSYS2 ucrt64) | Static symbol table, section hex dumps, unwind tables, all DWARF sections, disassembly with source lines |
+| LLVM: `llvm-readelf`, `llvm-objdump`, `llvm-dwarfdump`, `llvm-nm`, `llvm-objcopy` | 23.1.3 for the 02020005 set, 23.1.5 for the older sets (MSYS2 ucrt64; both give the 02020005 files byte for byte) | Static symbol table, section hex dumps, unwind tables, all DWARF sections, disassembly with source lines |
 | `binaries/PS4_02020005/elf-dumps/tools/elfslice.py` | CPython 3.14, standard library only | Byte-level work: section slices, line-table extraction, hashes, string-reference join, disassembly index |
 
 The script checks every external command before it does any work.
@@ -40,6 +40,15 @@ Run from `binaries/PS4_02020005/elf-dumps/`.
    | `./generate-elf-dumps.sh` | everything | about 70 minutes; the DIE tree dump takes about an hour |
 
    An interrupted publish finishes with `./generate-elf-dumps.sh --publish-run .staging/run-<stamp>`.
+
+   The same script writes the sets of the older builds and the launchers. `--out <set dir>` names the set, which must be a row of `builds.tsv` beside the script: its path under `binaries/`, the input ELF, its SHA-256, size and build date. Every option above takes it, for example:
+
+   ```bash
+   ./generate-elf-dumps.sh --out ../../PS4_01020003/launcher-elf-dumps --dry-run
+   ./generate-elf-dumps.sh --out ../../PS4_01020003/elf-dumps --verify
+   ```
+
+   `--elf <path>` reads the input from another path; it must still match the row's hash. A new build is one row of the table. The script reads the `.rodata` address and the line-table count from the dumps, and checks each `not-produced` entry against its evidence dump: an ELF that has the section records a `failed` check rather than a false claim.
 
 4. Read the exit status:
 

@@ -1,0 +1,39 @@
+= DDOORBIS.elf (PS4 build 01000006): static dump set
+
+The static dump set of `DDOORBIS.elf`, the PS4 client executable of build 01000006, written by the
+02020005 set's script (`../../PS4_02020005/elf-dumps/generate-elf-dumps.sh --out ../../PS4_01000006/elf-dumps`). Its categories,
+files, tools and searches are those of link:../../PS4_02020005/elf-dumps/README.adoc[the 02020005 set]; this page
+gives only the input and what differs. `manifest.jsonl` records how each file was produced.
+
+== Input
+
+[cols="1,3"]
+|===
+|File |`D:/research/DDON-binaries/IDA9.3/PS4_DDON_01000006_2015_09_08/DDOORBIS.elf` (read-only input)
+|SHA-256 |`3812e116a8e420379bb7527f425ac3bf56b4abe604e0e4fc76032742899dca2d`
+|Size |653,126,104 bytes
+|Build date |2015-09-08 (from the build folder's name)
+|Type |ET_SCE_DYNEXEC (Main module - ASLR); entry point 0xb0fec0
+|Layout |11 program headers, 36 sections
+|Debug information |DWARF, 2,033 compile units; producer `clang version 3.5.0 (PS4 clang version 2.50.0.2333)` (2033)
+|SDK |2.50.8.051 (62) (`.sceversion` components)
+|===
+
+== Differences from the 02020005 set
+
+* Compile units: 2,033 (02020005: 2,305); `.debug_info` 540,054,647 bytes (02020005: 671,620,939).
+* Program headers 11, sections 36 (02020005: 11, 36).
+* Tools: LLVM 23.1.5 (02020005's set: 23.1.3; both give the 02020005 files byte for byte).
+* Not in this set: `functions.ida-9.5`, `inline-chains.orbis-addr2line` (written by the reconstructor for 02020005, not by the script).
+* Failed or timed-out entries: none.
+
+== Use
+
+[source,bash]
+----
+cd binaries/PS4_02020005/elf-dumps
+./generate-elf-dumps.sh --out ../../PS4_01000006/elf-dumps --verify       # re-hash published files, local-only ones included
+./generate-elf-dumps.sh --out ../../PS4_01000006/elf-dumps --skip-local   # regenerate the committed files
+----
+
+The local-only dumps (`local/`, gitignored) are the DIE tree and the disassembly.
