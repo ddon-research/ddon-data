@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Generate the PS4 02020005 DDOORBIS.elf static dump set (see README.adoc).
+# Generate a PS4 ELF static dump set (see README.adoc): by default the 02020005 DDOORBIS.elf set
+# beside this script; --out <dir> writes the set of another build or ELF listed in builds.tsv.
 #
 # Contract: specs/001-ps4-static-dumps/contracts/generator-cli.md
 #
-#   generate-elf-dumps.sh [--only <id-glob>] [--skip-local] [--dry-run]
-#   generate-elf-dumps.sh --verify
-#   generate-elf-dumps.sh --exec <tool> <args...>
-#   generate-elf-dumps.sh --publish-run <.staging/run-...>   (finish an interrupted publish)
+#   generate-elf-dumps.sh [--out <set dir>] [--elf <path>] [--only <id-glob>] [--skip-local] [--dry-run]
+#   generate-elf-dumps.sh [--out <set dir>] --verify
+#   generate-elf-dumps.sh [--out <set dir>] --exec <tool> <args...>
+#   generate-elf-dumps.sh [--out <set dir>] --publish-run <.staging/run-...>   (finish an interrupted publish)
 #
-# Exit status: 0 all entries ok; 1 precondition or input-guard failure (nothing published);
-# 2 at least one dump failed or timed out (recorded in manifest.jsonl, the rest published).
+# --out names the set's directory, which must be a row of builds.tsv (its path under binaries/);
+# the row gives the input ELF and its expected SHA-256 and size. --elf reads the input from another
+# path (it must still match the row's hash). Exit status: 0 all entries ok; 1 precondition or
+# input-guard failure (nothing published); 2 at least one dump failed or timed out (recorded in
+# manifest.jsonl, the rest published).
 #
 # The original ELF is only read once, to make a hash-verified copy in .staging/input/. Every tool
 # runs with that directory as its working directory and reads the copy.
@@ -22,15 +26,13 @@ set -o errexit -o nounset -o pipefail
 export MSYS_NO_PATHCONV=1
 export LC_ALL=C.UTF-8
 
-HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -W)  # D:/... form: native tools get MSYS_NO_PATHCONV=1
-ORIG=${DDON_PS4_ELF:-D:/research/DDON-binaries/IDA9.3/PS4_DDON_02020005_2016_12_21/DDOORBIS.elf}
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -W)  # D:/... form: native tools get MSYS_NO_PATHCONV=1
+BUILDS="$SCRIPT_DIR/builds.tsv"   # set (path under binaries/), elf, sha256, size, build date
 SDK_ROOT=${SCE_SDK_ROOT:-D:/SCE/ORBIS SDKs}
 LLVM_BIN=${LLVM_BIN:-C:/msys64/ucrt64/bin}
 DUMP_TIMEOUT=${DUMP_TIMEOUT:-}    # seconds; empty (default) = no time limit
 LOCAL_TIMEOUT=${LOCAL_TIMEOUT:-}  # same, for local-only dumps (the DWARF info dump takes about an hour)
 
-EXPECT_SHA=4236f598acc8f15893181455ed195e39dfa4dbfda4eeda8b56fcbd82312c63c0
-EXPECT_SIZE=800622848
 TXT_MAX=$((10 * 1024 * 1024))
 ZST_MAX=$((50 * 1024 * 1024))
 
@@ -42,20 +44,32 @@ log() { echo "[$(date +%H:%M:%S)] $*" >&2; }
 
 # ------------------------------------------------------------------ options
 
-ONLY='*' SKIP_LOCAL=0 DRY=0 MODE=generate
+ONLY='*' SKIP_LOCAL=0 DRY=0 MODE=generate OUT=$SCRIPT_DIR ELF_ARG=${DDON_PS4_ELF:-}
 EXEC_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --out) OUT=${2:?--out needs a directory}; shift 2 ;;
+    --elf) ELF_ARG=${2:?--elf needs a path}; shift 2 ;;
     --only) ONLY=${2:?--only needs a glob}; shift 2 ;;
     --skip-local) SKIP_LOCAL=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --verify) MODE=verify; shift ;;
     --exec) MODE=exec; shift; EXEC_ARGS=("$@"); break ;;
     --publish-run) MODE=publish; PUBLISH_RUN=${2:?--publish-run needs a run directory}; shift 2 ;;
-    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
+
+# The set: its directory and its row of builds.tsv.
+mkdir -p "$OUT"
+HERE=$(cd "$OUT" && pwd -W)
+SET=${HERE%/*}; SET="${SET##*/}/${HERE##*/}"   # its last two components: PS4_<build>/<set>, as in builds.tsv
+ROW=$(awk -F'\t' -v s="$SET" 'NR > 1 && $1 == s' "$BUILDS")
+[ -n "$ROW" ] || die "no row for $SET in $BUILDS"
+IFS=$'\t' read -r _ ORIG EXPECT_SHA EXPECT_SIZE _ <<< "$ROW"
+[ -n "$ELF_ARG" ] && ORIG=$ELF_ARG
+ELF=$(basename "$ORIG")
 
 for c in "${REQUIRED_COMMANDS[@]}"; do
   command -v "$c" >/dev/null 2>&1 || die "required command not found: $c"
@@ -75,8 +89,9 @@ declare -A T=(
 for k in "${!T[@]}"; do [ -x "${T[$k]}" ] || die "tool not executable: $k (${T[$k]})"; done
 STAGE="$HERE/.staging"
 STAGED_DIR="$STAGE/input"
-STAGED="$STAGED_DIR/DDOORBIS.elf"
-HELPER="$HERE/tools/elfslice.py"
+STAGED="$STAGED_DIR/$ELF"
+HELPER="$SCRIPT_DIR/tools/elfslice.py"
+HELPER_REL=$(realpath -m --relative-to="$HERE" "$HELPER")   # tools/elfslice.py for the 02020005 set
 MANIFEST="$HERE/manifest.jsonl"
 ORIG_DIR=$(dirname "$ORIG")
 TODAY=$(date +%F)
@@ -235,17 +250,17 @@ finish() {
   elif [ -n "$tkey" ]; then
     tooljson=$(jq -nc --arg n "$tkey" --arg p "${T[$tkey]}" --arg v "${TVER[$tkey]}" --arg s "${TSHA[$tkey]}" '{name:$n,path:$p,version:$v,sha256:$s}')
   else
-    tooljson=$(jq -nc --arg p "$HELPER" --arg v "$PYVER" --arg s "$(file_sha "$HELPER")" '{name:"elfslice.py",path:"tools/elfslice.py",version:$v,sha256:$s}')
+    tooljson=$(jq -nc --arg p "$HELPER" --arg v "$PYVER" --arg r "$HELPER_REL" --arg s "$(file_sha "$HELPER")" '{name:"elfslice.py",path:$r,version:$v,sha256:$s}')
   fi
   jq -nc --arg id "$id" --arg kind "$kind" --arg cats "$cats" --arg role "$role" --arg file "$file" \
     --arg storage "$storage" --argjson tool "$tooljson" --argjson argv "$argv" \
     --arg origin "$ORIG" --arg sha "$sha" --argjson size "$size" --argjson lines "$lines" \
     --argjson stored "$stored" --argjson errfile "$errfile" --argjson errlines "$errlines" --arg errfirst "$errfirst" \
     --argjson exit "$rc" --argjson expected "$expected" --arg status "$status" --argjson secs "$secs" \
-    --arg gen "$TODAY" --argjson extra "$extra" --arg esha "$EXPECT_SHA" --argjson esize "$EXPECT_SIZE" \
+    --arg gen "$TODAY" --argjson extra "$extra" --arg elf "$ELF" --arg esha "$EXPECT_SHA" --argjson esize "$EXPECT_SIZE" \
     '{id:$id, kind:$kind, categories:($cats|split(",")), role:$role, file:(if $file == "" then null else $file end), storage:$storage,
       tool:$tool, argv:$argv, cwd:".staging/input",
-      input:{path:".staging/input/DDOORBIS.elf", origin:$origin, sha256:$esha, size:$esize},
+      input:{path:(".staging/input/" + $elf), origin:$origin, sha256:$esha, size:$esize},
       output:{sha256:$sha, size:$size, lines:$lines, stored_size:$stored},
       stderr:{file:$errfile, lines:$errlines, first:$errfirst},
       exit:$exit, expected_exit:$expected, status:$status, seconds:$secs, generated:$gen} + $extra' >> "$NEW"
@@ -272,7 +287,7 @@ dump() {
   local tool=${T[$tkey]} argv tmo=${DUMP_TIMEOUT:-}
   [ "$hint" = local ] && tmo=${LOCAL_TIMEOUT:-}
   if [ -n "${SLICE:-}" ]; then
-    argv=$(jq -nc --arg s "$SLICE" --arg t "$tkey" '$ARGS.positional | ["elfslice.py","slice","DDOORBIS.elf","--section",$s,"|",$t] + .' --args -- "$@")
+    argv=$(jq -nc --arg e "$ELF" --arg s "$SLICE" --arg t "$tkey" '$ARGS.positional | ["elfslice.py","slice",$e,"--section",$s,"|",$t] + .' --args -- "$@")
   else
     argv=$(jq -nc --arg t "$tkey" '[$t] + $ARGS.positional' --args -- "$@")
   fi
@@ -287,7 +302,7 @@ dump() {
       | zstd -q -10 --long=27 -T0 -o "$PUB/local/$rel.zst"
     rc=${PIPESTATUS[0]}
   elif [ -n "${SLICE:-}" ]; then
-    (cd "$STAGED_DIR" && helper slice DDOORBIS.elf --section "$SLICE" | limit "$tmo" "$tool" "$@") 2>"$ERR/$id.txt" \
+    (cd "$STAGED_DIR" && helper slice "$ELF" --section "$SLICE" | limit "$tmo" "$tool" "$@") 2>"$ERR/$id.txt" \
       | crlf "$tkey" > "$RAW/$id.txt"
     rc=${PIPESTATUS[0]}
   else
@@ -333,14 +348,35 @@ set_dtool() { # tool identity for a derived command: bash -c => elfslice.py, els
   DTOOL_JSON=${DTOOL_CACHE[$c]}
 }
 
-# not_produced <id> <cats> <evidence-id> <reason>
+# not_produced <id> <cats> <evidence-id> <reason> <regex> [<more evidence ids>...]
+# The entry holds only when <regex> matches none of the evidence dumps; a match (the ELF has what
+# the reason says it lacks) is recorded as a failed check, since no dump is defined for it.
 not_produced() {
-  local id=$1 cats=$2 ev=$3 reason=$4
-  want "$id" "$ev" || return 0
+  local id=$1 cats=$2 ev=$3 reason=$4 re=$5; shift 5
+  want "$id" "$ev" "$@" || return 0
   [ "$DRY" = 1 ] && { echo "$id: not produced ($reason)"; return 0; }
+  local e hit=""
+  for e in "$ev" "$@"; do
+    ensure_raw "$e"
+    if rg -q -e "$re" "$RAW/$e.txt"; then hit="$hit $e"; fi
+  done
+  if [ -n "$hit" ]; then
+    FAILED=1; log "  $id: the ELF has what it is recorded as lacking (/$re/ in$hit)"
+    jq -nc --arg id "$id" --arg cats "$cats" --arg ev "$ev" --arg r "$reason" --arg re "$re" --arg hit "${hit# }" --arg gen "$TODAY" \
+      '{id:$id, kind:"not-produced", categories:($cats|split(",")), reason:$r, evidence:$ev, status:"failed",
+        check:{absent:$re, found_in:($hit|split(" "))}, generated:$gen}' >> "$NEW"
+    REGEN[$id]=1
+    return 0
+  fi
   jq -nc --arg id "$id" --arg cats "$cats" --arg ev "$ev" --arg r "$reason" --arg gen "$TODAY" \
     '{id:$id, kind:"not-produced", categories:($cats|split(",")), reason:$r, evidence:$ev, generated:$gen}' >> "$NEW"
   REGEN[$id]=1
+}
+
+rodata_vaddr() { # .rodata's address from the section table, lower-case hex without 0x and leading zeros
+  [ "$DRY" = 1 ] && { echo dry-run; return; }
+  ensure_raw sections.orbis-bin
+  awk '$2 == ".rodata" { v = tolower($5); sub(/^0x0*/, "", v); print v; exit }' "$RAW/sections.orbis-bin.txt"
 }
 
 if [ "$DRY" = 0 ]; then
@@ -355,61 +391,62 @@ fi
 if [ "$MODE" = generate ]; then
 
 # ---- headers
-dump file-header.orbis-bin            file-header         primary 0 auto headers/file-header.orbis-bin.txt orbis-bin -dh DDOORBIS.elf
-dump program-headers.orbis-bin        program-headers     primary 0 auto headers/program-headers.orbis-bin.txt orbis-bin -dph DDOORBIS.elf
-dump sections.orbis-bin               sections            primary 0 auto headers/sections.orbis-bin.txt orbis-bin -dsh DDOORBIS.elf
-dump section-sizes.orbis-bin          section-sizes       primary 0 auto headers/section-sizes.orbis-bin.txt orbis-bin -dsi DDOORBIS.elf
-dump section-segment-map.orbis-bin.file section-segment-map primary 0 auto headers/section-segment-map.orbis-bin.file.txt orbis-bin -dfl DDOORBIS.elf
-not_produced elf-notes.none           elf-notes           sections.orbis-bin "The ELF has no SHT_NOTE section or PT_NOTE segment (.note.GNU-stack is PROGBITS of size 0)."
-not_produced symbol-versioning.none   symbol-versioning   sections.orbis-bin "The ELF has no .gnu.version* sections."
+dump file-header.orbis-bin            file-header         primary 0 auto headers/file-header.orbis-bin.txt orbis-bin -dh "$ELF"
+dump program-headers.orbis-bin        program-headers     primary 0 auto headers/program-headers.orbis-bin.txt orbis-bin -dph "$ELF"
+dump sections.orbis-bin               sections            primary 0 auto headers/sections.orbis-bin.txt orbis-bin -dsh "$ELF"
+dump section-sizes.orbis-bin          section-sizes       primary 0 auto headers/section-sizes.orbis-bin.txt orbis-bin -dsi "$ELF"
+dump section-segment-map.orbis-bin.file section-segment-map primary 0 auto headers/section-segment-map.orbis-bin.file.txt orbis-bin -dfl "$ELF"
+not_produced elf-notes.none           elf-notes           sections.orbis-bin "The ELF has no SHT_NOTE section or PT_NOTE segment (.note.GNU-stack is PROGBITS of size 0)." NOTE program-headers.orbis-bin
+not_produced symbol-versioning.none   symbol-versioning   sections.orbis-bin "The ELF has no .gnu.version* sections." '\.gnu\.version'
 
 # ---- dynamic
-dump dynamic.orbis-bin                dynamic,dynlib      primary 0 auto headers/dynamic.orbis-bin.txt orbis-bin -ddy DDOORBIS.elf
-dump dynsym.orbis-bin                 dynsym              primary 0 auto symbols/dynsym.orbis-bin.txt orbis-bin --dump-dynsym -v DDOORBIS.elf
-dump dynstr.orbis-bin                 dynstr              primary 0 auto symbols/dynstr.orbis-bin.txt orbis-bin --dump-dynstr DDOORBIS.elf
+dump dynamic.orbis-bin                dynamic,dynlib      primary 0 auto headers/dynamic.orbis-bin.txt orbis-bin -ddy "$ELF"
+dump dynsym.orbis-bin                 dynsym              primary 0 auto symbols/dynsym.orbis-bin.txt orbis-bin --dump-dynsym -v "$ELF"
+dump dynstr.orbis-bin                 dynstr              primary 0 auto symbols/dynstr.orbis-bin.txt orbis-bin --dump-dynstr "$ELF"
 
 # ---- symbols
-dump symtab.llvm-readelf              symtab              primary 0 auto symbols/symtab.llvm-readelf.txt llvm-readelf -s -W DDOORBIS.elf
-dump symtab.llvm-nm                   symtab              intermediate 0 auto symbols/symtab.llvm-nm.txt llvm-nm -C -S --defined-only -n DDOORBIS.elf
+dump symtab.llvm-readelf              symtab              primary 0 auto symbols/symtab.llvm-readelf.txt llvm-readelf -s -W "$ELF"
+dump symtab.llvm-nm                   symtab              intermediate 0 auto symbols/symtab.llvm-nm.txt llvm-nm -C -S --defined-only -n "$ELF"
 derived functions.derived      functions    primary false symtab.llvm-nm symbols/functions.derived.txt "llvm-nm symbols of type t/T (address size type demangled-name)" -- rg '^[0-9a-f]+ [0-9a-f]+ [tT] ' symtab.llvm-nm.txt
 derived data-objects.derived   data-objects primary false symtab.llvm-nm symbols/data-objects.derived.txt "llvm-nm symbols of type d/D/b/B/r/R" -- rg '^[0-9a-f]+ [0-9a-f]+ [dDbBrR] ' symtab.llvm-nm.txt
 derived rtti-vtables.derived   rtti-vtables primary false symtab.llvm-readelf symbols/rtti-vtables.derived.txt "llvm-readelf symtab rows for _ZTV (vtable), _ZTI (typeinfo), _ZTS (typeinfo name)" -- rg ' _ZT[VIS]' symtab.llvm-readelf.txt
 derived plt-stubs.derived      plt-stubs    primary false symtab.llvm-readelf symbols/plt-stubs.derived.txt "llvm-readelf symtab rows for linker stubs /PL* (PLT stub), /PG* (PLT GOT slot), /G* (GOT slot), /GC*" -- rg ' /(PL|PG|GC|G)\S*$' symtab.llvm-readelf.txt
 
 # ---- relocations, RELRO, GOT
-dump relocations.orbis-bin            relocations         primary 0 auto relocations/relocations.orbis-bin.txt orbis-bin -r DDOORBIS.elf
-dump relro-got.llvm-objdump           relro-got           primary 0 auto relocations/relro-got.llvm-objdump.txt llvm-objdump -s -j .data.rel.ro -j .got -j .got.plt DDOORBIS.elf
-dump ctors.llvm-objdump               ctors               primary 0 auto relocations/ctors.llvm-objdump.txt llvm-objdump -s -j .ctors -j .dtors DDOORBIS.elf
+dump relocations.orbis-bin            relocations         primary 0 auto relocations/relocations.orbis-bin.txt orbis-bin -r "$ELF"
+dump relro-got.llvm-objdump           relro-got           primary 0 auto relocations/relro-got.llvm-objdump.txt llvm-objdump -s -j .data.rel.ro -j .got -j .got.plt "$ELF"
+dump ctors.llvm-objdump               ctors               primary 0 auto relocations/ctors.llvm-objdump.txt llvm-objdump -s -j .ctors -j .dtors "$ELF"
 
 # ---- SCE sections
-dump sce-version.orbis-bin            sce-version         primary 0 auto sce/sce-version.orbis-bin.txt orbis-bin --dump-sections=.sceversion DDOORBIS.elf
-dump sce-process-param.llvm-objdump   sce-process-param,prodg-metadata,sce-comment primary 0 auto sce/sce-process-param.llvm-objdump.txt llvm-objdump -s -j .sce_process_param -j .prodg_meta_data DDOORBIS.elf
+dump sce-version.orbis-bin            sce-version         primary 0 auto sce/sce-version.orbis-bin.txt orbis-bin --dump-sections=.sceversion "$ELF"
+dump sce-process-param.llvm-objdump   sce-process-param,prodg-metadata,sce-comment primary 0 auto sce/sce-process-param.llvm-objdump.txt llvm-objdump -s -j .sce_process_param -j .prodg_meta_data "$ELF"
 
 # ---- strings
 SLICE=.rodata dump strings-rodata.orbis-strings      strings-rodata      intermediate 0 auto strings/strings-rodata.orbis-strings.txt orbis-strings -a -t x
 SLICE=.rodata dump strings-rodata-utf8.orbis-strings strings-rodata-utf8 intermediate 0 auto strings/strings-rodata-utf8.orbis-strings.txt orbis-strings -a -t x -e S
-dump strings-all.orbis-strings        strings-all         primary 0 auto strings/strings-all.orbis-strings.txt orbis-strings -a -t x DDOORBIS.elf
-RODATA_VADDR=1bea460
+dump strings-all.orbis-strings        strings-all         primary 0 auto strings/strings-all.orbis-strings.txt orbis-strings -a -t x "$ELF"
+RODATA_VADDR=$(rodata_vaddr)   # 1bea460 for 02020005
+[ -n "$RODATA_VADDR" ] || die "no .rodata address in sections.orbis-bin"
 derived strings-rodata.rebased      strings-rodata      primary false strings-rodata.orbis-strings      strings/strings-rodata.rebased.tsv "orbis-strings slice offsets rebased to virtual addresses (.rodata vaddr 0x$RODATA_VADDR)" -- bash -c "$(declare -f helper); HELPER='$HELPER'; helper rebase-strings $RODATA_VADDR < strings-rodata.orbis-strings.txt"
 derived strings-rodata-utf8.rebased strings-rodata-utf8 primary false strings-rodata-utf8.orbis-strings strings/strings-rodata-utf8.rebased.tsv "orbis-strings -e S slice offsets rebased to virtual addresses" -- bash -c "$(declare -f helper); HELPER='$HELPER'; helper rebase-strings $RODATA_VADDR < strings-rodata-utf8.orbis-strings.txt"
 
 # ---- stack
-dump stack-sizes.orbis-bin            stack-sizes         primary 0 auto stack/stack-sizes.orbis-bin.txt orbis-bin -dss DDOORBIS.elf
+dump stack-sizes.orbis-bin            stack-sizes         primary 0 auto stack/stack-sizes.orbis-bin.txt orbis-bin -dss "$ELF"
 
 # ---- DWARF
-dump dwarf-section-sizes.llvm-dwarfdump dwarf-section-sizes primary 0 auto dwarf/dwarf-section-sizes.llvm-dwarfdump.txt llvm-dwarfdump --show-section-sizes DDOORBIS.elf
-dump dwarf-statistics.llvm-dwarfdump    dwarf-statistics    primary 0 auto dwarf/dwarf-statistics.llvm-dwarfdump.json llvm-dwarfdump --statistics DDOORBIS.elf
-dump dwarf-verify.llvm-dwarfdump        dwarf-verify        primary 1 auto dwarf/dwarf-verify.llvm-dwarfdump.txt llvm-dwarfdump --verify DDOORBIS.elf
-dump dwarf-abbrev.llvm-dwarfdump        dwarf-abbrev        primary 0 auto dwarf/dwarf-abbrev.llvm-dwarfdump.txt llvm-dwarfdump --debug-abbrev DDOORBIS.elf
-dump dwarf-loc.llvm-dwarfdump           dwarf-loc,register-locations primary 0 auto dwarf/dwarf-loc.llvm-dwarfdump.txt llvm-dwarfdump --debug-loc DDOORBIS.elf
-dump dwarf-ranges.llvm-dwarfdump        dwarf-ranges        primary 0 auto dwarf/dwarf-ranges.llvm-dwarfdump.txt llvm-dwarfdump --debug-ranges DDOORBIS.elf
-dump dwarf-str.llvm-dwarfdump           dwarf-str           primary 0 auto dwarf/dwarf-str.llvm-dwarfdump.txt llvm-dwarfdump --debug-str DDOORBIS.elf
-dump dwarf-frame.llvm-dwarfdump         dwarf-frame         primary 0 auto dwarf/dwarf-frame.llvm-dwarfdump.txt llvm-dwarfdump --debug-frame DDOORBIS.elf
-dump dwarf-cu-list.llvm-dwarfdump       dwarf-cu-list       primary 0 auto dwarf/dwarf-cu-list.llvm-dwarfdump.txt llvm-dwarfdump --debug-info --recurse-depth=0 DDOORBIS.elf
-not_produced dwarf-aranges.none   dwarf-aranges   dwarf-section-sizes.llvm-dwarfdump "The ELF has no .debug_aranges section (see --show-section-sizes)."
-not_produced dwarf-pubnames.none  dwarf-pubnames  dwarf-section-sizes.llvm-dwarfdump "The ELF has no .debug_pubnames section (see --show-section-sizes)."
-not_produced dwarf-pubtypes.none  dwarf-pubtypes  dwarf-section-sizes.llvm-dwarfdump "The ELF has no .debug_pubtypes section (see --show-section-sizes)."
-not_produced dwarf-index.none     dwarf-index     dwarf-section-sizes.llvm-dwarfdump "The ELF has no accelerator tables (.debug_names, .apple_*, .gdb_index) and no .debug_types, .debug_macinfo, .debug_rnglists or .debug_loclists."
+dump dwarf-section-sizes.llvm-dwarfdump dwarf-section-sizes primary 0 auto dwarf/dwarf-section-sizes.llvm-dwarfdump.txt llvm-dwarfdump --show-section-sizes "$ELF"
+dump dwarf-statistics.llvm-dwarfdump    dwarf-statistics    primary 0 auto dwarf/dwarf-statistics.llvm-dwarfdump.json llvm-dwarfdump --statistics "$ELF"
+dump dwarf-verify.llvm-dwarfdump        dwarf-verify        primary 1 auto dwarf/dwarf-verify.llvm-dwarfdump.txt llvm-dwarfdump --verify "$ELF"
+dump dwarf-abbrev.llvm-dwarfdump        dwarf-abbrev        primary 0 auto dwarf/dwarf-abbrev.llvm-dwarfdump.txt llvm-dwarfdump --debug-abbrev "$ELF"
+dump dwarf-loc.llvm-dwarfdump           dwarf-loc,register-locations primary 0 auto dwarf/dwarf-loc.llvm-dwarfdump.txt llvm-dwarfdump --debug-loc "$ELF"
+dump dwarf-ranges.llvm-dwarfdump        dwarf-ranges        primary 0 auto dwarf/dwarf-ranges.llvm-dwarfdump.txt llvm-dwarfdump --debug-ranges "$ELF"
+dump dwarf-str.llvm-dwarfdump           dwarf-str           primary 0 auto dwarf/dwarf-str.llvm-dwarfdump.txt llvm-dwarfdump --debug-str "$ELF"
+dump dwarf-frame.llvm-dwarfdump         dwarf-frame         primary 0 auto dwarf/dwarf-frame.llvm-dwarfdump.txt llvm-dwarfdump --debug-frame "$ELF"
+dump dwarf-cu-list.llvm-dwarfdump       dwarf-cu-list       primary 0 auto dwarf/dwarf-cu-list.llvm-dwarfdump.txt llvm-dwarfdump --debug-info --recurse-depth=0 "$ELF"
+not_produced dwarf-aranges.none   dwarf-aranges   dwarf-section-sizes.llvm-dwarfdump "The ELF has no .debug_aranges section (see --show-section-sizes)." '\.debug_aranges'
+not_produced dwarf-pubnames.none  dwarf-pubnames  dwarf-section-sizes.llvm-dwarfdump "The ELF has no .debug_pubnames section (see --show-section-sizes)." '\.debug_pubnames'
+not_produced dwarf-pubtypes.none  dwarf-pubtypes  dwarf-section-sizes.llvm-dwarfdump "The ELF has no .debug_pubtypes section (see --show-section-sizes)." '\.debug_pubtypes'
+not_produced dwarf-index.none     dwarf-index     dwarf-section-sizes.llvm-dwarfdump "The ELF has no accelerator tables (.debug_names, .apple_*, .gdb_index) and no .debug_types, .debug_macinfo, .debug_rnglists or .debug_loclists." '\.(debug_names|apple_|gdb_index|debug_types|debug_macinfo|debug_rnglists|debug_loclists)' sections.orbis-bin
 derived dwarf-source-files.derived dwarf-source-files primary false dwarf-cu-list.llvm-dwarfdump dwarf/dwarf-source-files.derived.tsv "DW_AT_name and DW_AT_comp_dir of each compile unit, in .debug_info order" -- \
   awk 'BEGIN{print "cu_offset\tname\tcomp_dir"} /Compile Unit:/{cu=$1; sub(":","",cu)} /DW_AT_name/{n=$0; sub(/^[^(]*\("/,"",n); sub(/"\)$/,"",n)} /DW_AT_comp_dir/{d=$0; sub(/^[^(]*\("/,"",d); sub(/"\)$/,"",d); print cu "\t" n "\t" d}' dwarf-cu-list.llvm-dwarfdump.txt
 
@@ -429,19 +466,19 @@ if want dwarf-line.derived dwarf-cu-list.llvm-dwarfdump; then
     : > "$ERR/dwarf-line-map.derived.txt"; : > "$ERR/dwarf-line-gaps.derived.txt"
     line_ins=$(jq -nc --arg s "${NEW_SHA[dwarf-cu-list.llvm-dwarfdump]:-${OLD_SHA[dwarf-cu-list.llvm-dwarfdump]}}" '[{id:"dwarf-cu-list.llvm-dwarfdump", sha256:$s}]')
     finish dwarf-line-map.derived dwarf-line supplement derived 0 0 dwarf/dwarf-line-map.derived.tsv auto 0 "" \
-      '["elfslice.py","line-copy","DDOORBIS.elf","dwarf-cu-list.llvm-dwarfdump.txt","line.bin","map.tsv","gaps.tsv"]' \
+      '["elfslice.py","line-copy","'"$ELF"'","dwarf-cu-list.llvm-dwarfdump.txt","line.bin","map.tsv","gaps.tsv"]' \
       "$(jq -nc --argjson i "$line_ins" '{inputs:$i, inferred:false, notes:"orig_offset (in .debug_line) -> new_offset (in the contiguous copy) for every CU line table"}')"
     finish dwarf-line-gaps.derived dwarf-line-gaps primary derived 0 0 dwarf/dwarf-line-gaps.derived.tsv auto 0 "" \
-      '["elfslice.py","line-copy","DDOORBIS.elf","dwarf-cu-list.llvm-dwarfdump.txt","line.bin","map.tsv","gaps.tsv"]' \
+      '["elfslice.py","line-copy","'"$ELF"'","dwarf-cu-list.llvm-dwarfdump.txt","line.bin","map.tsv","gaps.tsv"]' \
       "$(jq -nc --argjson i "$line_ins" '{inputs:$i, inferred:false, notes:"byte ranges of .debug_line between line tables (offset, length, any non-zero byte, first 16 bytes)"}')"
     finish dwarf-line.derived dwarf-line primary derived 0 "$rc" dwarf/dwarf-line.derived.txt auto "$(elapsed "$start")" llvm-dwarfdump \
       '["elfslice.py line-copy","|","llvm-objcopy","-I","binary","-O","elf64-x86-64","--rename-section",".data=.debug_line,contents,readonly","line.bin","line.elf","|","llvm-dwarfdump","--debug-line","line.elf"]' \
-      "$(jq -nc --argjson i "$line_ins" '{inputs:$i, inferred:false, notes:"All 2305 CU line tables, copied byte for byte into a contiguous .debug_line and decoded; table offsets are new_offset values, see dwarf-line-map.derived"}')"
+      "$(jq -nc --argjson i "$line_ins" --arg n "$(( $(wc -l < "$RAW/dwarf-line-map.derived.txt") - 1 ))" '{inputs:$i, inferred:false, notes:"All \($n) CU line tables, copied byte for byte into a contiguous .debug_line and decoded; table offsets are new_offset values, see dwarf-line-map.derived"}')"
   fi
 fi
 
 # ---- registers and unwind
-dump unwind-cfa.llvm-readelf          unwind-cfa          primary 0 auto registers/unwind-cfa.llvm-readelf.txt llvm-readelf --unwind DDOORBIS.elf
+dump unwind-cfa.llvm-readelf          unwind-cfa          primary 0 auto registers/unwind-cfa.llvm-readelf.txt llvm-readelf --unwind "$ELF"
 derived register-usage.derived register-usage primary false dwarf-loc.llvm-dwarfdump registers/register-usage.derived.tsv "count of DW_OP_reg*/DW_OP_breg* register operands in .debug_loc location lists" -- \
   bash -c "$(declare -f helper); HELPER='$HELPER'; helper register-usage dwarf-loc.llvm-dwarfdump.txt"
 
@@ -456,8 +493,8 @@ derived string-refs.derived string-refs primary true relocations.orbis-bin,strin
   bash -c "$(declare -f helper); HELPER='$HELPER'; helper string-refs relocations.orbis-bin.txt strings-rodata.rebased.txt"
 
 # ---- local-only (gitignored)
-dump dwarf-info.llvm-dwarfdump        dwarf-info          primary 0 local dwarf-info.llvm-dwarfdump.txt llvm-dwarfdump --debug-info -v DDOORBIS.elf
-dump disassembly.llvm-objdump         disassembly         primary 0 local disassembly.llvm-objdump.txt llvm-objdump -d -l --demangle -w DDOORBIS.elf
+dump dwarf-info.llvm-dwarfdump        dwarf-info          primary 0 local dwarf-info.llvm-dwarfdump.txt llvm-dwarfdump --debug-info -v "$ELF"
+dump disassembly.llvm-objdump         disassembly         primary 0 local disassembly.llvm-objdump.txt llvm-objdump -d -l --demangle -w "$ELF"
 
 # ---- committed stand-ins (summaries) for the local-only dumps
 standin() { # <id> <cats> <input-id> <rel> <kind> <desc>
@@ -492,7 +529,7 @@ if ! cmp -s "$RUN/input-snapshot.before.tsv" "$RUN/input-snapshot.after.tsv"; th
 fi
 
 meta=$(jq -nc --arg gen "$TODAY" --arg z "$(zstd --version | head -1)" --arg p "$PYVER" --arg u "$(uv --version)" \
-  --arg s "$(file_sha "$HERE/generate-elf-dumps.sh")" \
+  --arg s "$(file_sha "$SCRIPT_DIR/generate-elf-dumps.sh")" \
   '{id:"run.meta", kind:"meta", generated:$gen, zstd_version:$z, python_version:$p, uv_version:$u, script_sha256:$s, volatile:["generated","seconds","stderr.first"]}')
 
 {
