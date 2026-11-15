@@ -112,8 +112,8 @@ does any work.
 ----
 cd binaries/PS4_02020005/elf-dumps
 ./generate-elf-dumps.sh --dry-run          # check tools and input; write nothing
-./generate-elf-dumps.sh                    # everything: about 70 minutes (the DIE tree dump takes ~1 h)
-./generate-elf-dumps.sh --skip-local       # committed files only: a few minutes
+./generate-elf-dumps.sh                    # everything: about 90 minutes (the DIE tree dump ~1 h, the disassembly at -22 ~18 min)
+./generate-elf-dumps.sh --skip-local       # committed files only: about 10 minutes (zstd -22 takes ~5)
 ./generate-elf-dumps.sh --only 'dynsym.*'  # one id (glob) and everything derived from it
 ./generate-elf-dumps.sh --verify           # re-hash published files against the manifest
 ./generate-elf-dumps.sh --exec orbis-addr2line -i -f -C -e DDOORBIS.elf 0x194d8f0   # one tool, on the staged copy

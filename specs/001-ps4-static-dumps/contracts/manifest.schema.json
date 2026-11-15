@@ -150,6 +150,25 @@
         "inferred": {
           "type": "boolean"
         },
+        "compression": {
+          "description": "The zstd parameters of a .zst file (storage zst or local); null for a plain file.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "level",
+            "window_log"
+          ],
+          "properties": {
+            "level": {
+              "type": "integer"
+            },
+            "window_log": {
+              "type": "integer"
+            }
+          }
+        },
         "output": {
           "type": "object",
           "required": [

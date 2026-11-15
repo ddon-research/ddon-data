@@ -36,7 +36,23 @@ LOCAL_TIMEOUT=${LOCAL_TIMEOUT:-}  # same, for local-only dumps (the DWARF info d
 TXT_MAX=$((10 * 1024 * 1024))
 ZST_MAX=$((50 * 1024 * 1024))
 
-REQUIRED_COMMANDS=(jq zstd sha256sum sed rg xxd cut sort tee wc timeout uv cp mv fd stat date awk head tail mkdir cmp diff basename dirname tr)
+# Every .zst is written at zstd's highest level with a 128 MiB window (--long=27, the largest that
+# plain `zstd -d` decodes without --long), except the DWARF info dump. The user's ruling,
+# 2026-11-15: dwarf-info (2.9 to 27.8 GB raw) stays at -10, since -22 runs at about 0.5 to 1.6 MB/s
+# per job (data-zstd-1's measurements). The manifest records each file's level and window.
+# The user, 2026-11-15: -22 runs on one thread (-T1) at below-normal priority, since it slows the
+# whole machine; -T1 gives the same bytes as -T0 for any input under 512 MiB (one zstd job), and
+# dwarf-info keeps its -10 -T0.
+ZST_WINDOW_LOG=27
+zst_level() { # zst_level <id>: the zstd level and thread arguments for that dump's .zst
+  case "$1" in dwarf-info.llvm-dwarfdump) echo "-10 -T0" ;; *) echo "--ultra -22 -T1" ;; esac
+}
+zst_compression_json() { # zst_compression_json <id>: the manifest's compression record
+  local l; l=$(zst_level "$1"); l=${l%% -T*}; l=${l##*-}
+  jq -nc --argjson l "$l" --argjson w "$ZST_WINDOW_LOG" '{level:$l, window_log:$w}'
+}
+
+REQUIRED_COMMANDS=(jq zstd nice sha256sum sed rg xxd cut sort tee wc timeout uv cp mv fd stat date awk head tail mkdir cmp diff basename dirname tr)
 
 die() { echo "error: $*" >&2; exit 1; }
 jq() { command jq -b "$@"; }   # Windows jq writes CRLF unless --binary
@@ -174,11 +190,11 @@ else
   RUN="$STAGE/run-$(date +%Y%m%d-%H%M%S)"
 fi
 RAW="$RUN/raw"; ERR="$RUN/err"; PUB="$RUN/pub"; NEW="$RUN/manifest.new.jsonl"
-declare -A OLD_SHA OLD_FILE NEW_SHA REGEN
+declare -A OLD_SHA OLD_FILE OLD_COMP NEW_SHA REGEN
 FAILED=0
 if [ -f "$MANIFEST" ]; then
-  while IFS=$'\t' read -r id sha file; do OLD_SHA[$id]=$sha; OLD_FILE[$id]=$file; done \
-    < <(jq -r 'select(.output.sha256 != null) | [.id, .output.sha256, (.file // "")] | @tsv' "$MANIFEST")
+  while IFS=$'\t' read -r id sha file comp; do OLD_SHA[$id]=$sha; OLD_FILE[$id]=$file; OLD_COMP[$id]=$comp; done \
+    < <(jq -r 'select(.output.sha256 != null) | [.id, .output.sha256, (.file // ""), (.compression | tojson)] | @tsv' "$MANIFEST")
 fi
 if [ "$MODE" = publish ]; then
   while IFS=$'	' read -r id st; do
@@ -208,7 +224,7 @@ ensure_raw() { # make $RAW/<id>.txt available for an id produced in an earlier r
 # finish <id> <cats> <role> <kind> <expected> <rc> <rel> <hint> <seconds> <toolkey|""> <argv-json> <extra-json>
 finish() {
   local id=$1 cats=$2 role=$3 kind=$4 expected=$5 rc=$6 rel=$7 hint=$8 secs=$9 tkey=${10} argv=${11} extra=${12}
-  local raw="$RAW/$id.txt" err="$ERR/$id.txt" sha size lines storage file stored status
+  local raw="$RAW/$id.txt" err="$ERR/$id.txt" sha size lines storage file stored status comp=null
   sed -i 's/\r$//' "$err"
   if [ "$role" = intermediate ]; then
     sha=$(file_sha "$raw"); size=$(stat -c %s "$raw"); lines=$(wc -l < "$raw")
@@ -223,22 +239,23 @@ finish() {
     if [ "$size" -le "$TXT_MAX" ]; then storage=txt; file=$rel; else storage=zst; file="$rel.zst"; fi
     if [ "${OLD_SHA[$id]:-}" = "$sha" ] && [ -f "$HERE/${OLD_FILE[$id]}" ] && [[ ${OLD_FILE[$id]} != local/* ]]; then
       file=${OLD_FILE[$id]}; case "$file" in *.zst) storage=zst ;; *) storage=txt ;; esac
-      stored=$(stat -c %s "$HERE/$file")
+      stored=$(stat -c %s "$HERE/$file"); [ "$storage" = zst ] && comp=${OLD_COMP[$id]:-null}
     else
       mkdir -p "$(dirname "$PUB/$rel")"
       if [ "$storage" = txt ]; then
         cp "$raw" "$PUB/$file"
       else
-        zstd -q -19 --long=27 "$raw" -o "$PUB/$file"
+        # shellcheck disable=SC2046
+        nice -n 10 zstd -q $(zst_level "$id") --long=$ZST_WINDOW_LOG "$raw" -o "$PUB/$file"
         if [ "$(stat -c %s "$PUB/$file")" -gt "$ZST_MAX" ]; then
-          rm -f "${PUB:?}/$file"; file="local/$rel.zst"; storage=local
-          mkdir -p "$(dirname "$PUB/$file")"
-          zstd -q -10 --long=27 -T0 "$raw" -o "$PUB/$file"
+          mkdir -p "$(dirname "$PUB/local/$rel.zst")"
+          mv "$PUB/$file" "$PUB/local/$rel.zst"; file="local/$rel.zst"; storage=local
         fi
       fi
       stored=$(stat -c %s "$PUB/$file")
     fi
   fi
+  case "$storage" in zst|local) [ "$comp" != null ] || comp=$(zst_compression_json "$id") ;; esac
   if [ "$rc" = "$expected" ]; then status=ok; elif [ "$rc" = 124 ]; then status=timeout; else status=failed; fi
   [ "$status" = ok ] || { FAILED=1; log "  $id: status=$status rc=$rc"; }
   local errlines errfirst errfile=null
@@ -255,13 +272,13 @@ finish() {
   jq -nc --arg id "$id" --arg kind "$kind" --arg cats "$cats" --arg role "$role" --arg file "$file" \
     --arg storage "$storage" --argjson tool "$tooljson" --argjson argv "$argv" \
     --arg origin "$ORIG" --arg sha "$sha" --argjson size "$size" --argjson lines "$lines" \
-    --argjson stored "$stored" --argjson errfile "$errfile" --argjson errlines "$errlines" --arg errfirst "$errfirst" \
+    --argjson stored "$stored" --argjson comp "$comp" --argjson errfile "$errfile" --argjson errlines "$errlines" --arg errfirst "$errfirst" \
     --argjson exit "$rc" --argjson expected "$expected" --arg status "$status" --argjson secs "$secs" \
     --arg gen "$TODAY" --argjson extra "$extra" --arg elf "$ELF" --arg esha "$EXPECT_SHA" --argjson esize "$EXPECT_SIZE" \
     '{id:$id, kind:$kind, categories:($cats|split(",")), role:$role, file:(if $file == "" then null else $file end), storage:$storage,
       tool:$tool, argv:$argv, cwd:".staging/input",
       input:{path:(".staging/input/" + $elf), origin:$origin, sha256:$esha, size:$esize},
-      output:{sha256:$sha, size:$size, lines:$lines, stored_size:$stored},
+      output:{sha256:$sha, size:$size, lines:$lines, stored_size:$stored}, compression:$comp,
       stderr:{file:$errfile, lines:$errlines, first:$errfirst},
       exit:$exit, expected_exit:$expected, status:$status, seconds:$secs, generated:$gen} + $extra' >> "$NEW"
   NEW_SHA[$id]=$sha; REGEN[$id]=1
@@ -298,8 +315,9 @@ dump() {
   set +o errexit
   if [ "$hint" = local ]; then
     mkdir -p "$(dirname "$PUB/local/$rel")"
+    # shellcheck disable=SC2046
     (cd "$STAGED_DIR" && limit "$tmo" "$tool" "$@") 2>"$ERR/$id.txt" | crlf "$tkey" \
-      | zstd -q -10 --long=27 -T0 -o "$PUB/local/$rel.zst"
+      | nice -n 10 zstd -q $(zst_level "$id") --long=$ZST_WINDOW_LOG -o "$PUB/local/$rel.zst"
     rc=${PIPESTATUS[0]}
   elif [ -n "${SLICE:-}" ]; then
     (cd "$STAGED_DIR" && helper slice "$ELF" --section "$SLICE" | limit "$tmo" "$tool" "$@") 2>"$ERR/$id.txt" \

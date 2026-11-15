@@ -18,8 +18,11 @@ Derived files also list the ids and hashes of their inputs. They carry `inferred
 | Dump | Stored as |
 | --- | --- |
 | Text up to 10 MiB | committed as is (`.txt`, `.tsv`, `.json`) |
-| Larger text | committed zstd-compressed (`-19 --long=27`) if the result is 50 MiB or less |
-| The two multi-GB dumps (DIE tree, disassembly) | in `binaries/PS4_02020005/elf-dumps/local/`, which is gitignored (zstd `-10`) |
+| Larger text | committed zstd-compressed (`--ultra -22 --long=27`) if the result is 50 MiB or less |
+| The disassembly | in the set's `local/`, which is gitignored (zstd `--ultra -22 --long=27`) |
+| The DIE tree (2.9 to 27.8 GB) | in the set's `local/` (zstd `-10 --long=27`: the user's ruling, 2026-11-15, keeps it off `-22`) |
+
+Every `.zst` uses a 128 MiB window (`--long=27`), the largest that plain `zstd -d` decodes without `--long`. The manifest records each file's `compression` (`level`, `window_log`). At `-22` zstd encodes about 0.5 to 1.6 MB/s per job, and one job covers 512 MiB of input, so a file under that size runs on one thread whatever `-T` says.
 
 The DIE tree is summarized by the committed compile-unit list and statistics, the disassembly by a per-function index in `derived/`. A file's identity is the SHA-256 of its uncompressed content (`output.sha256`). Sizes and counts of the set are in [Status](status.md#elf-dump-set-ps4_02020005).
 
