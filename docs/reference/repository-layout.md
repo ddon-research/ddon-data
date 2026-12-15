@@ -40,6 +40,7 @@ Where everything is: each top path and each directory that matters under it, wha
 | --- | --- | --- |
 | `binaries/PS4_02020005/DDOORBIS.elf.h`, `binaries/PS4_02020005/DDOORBIS_1.elf.c` to `_3` | IDA export of `DDOORBIS.elf`, PS4 02020005: types and decompiled code, split for size | IDA 9.3 |
 | [`binaries/PS4_02020005/elf-dumps/`](../../binaries/PS4_02020005/elf-dumps/README.adoc) | static dumps, one preferred source per category, with `manifest.jsonl`; `local/` and `archive/` are gitignored | [`generate-elf-dumps.sh`](../how-to/regenerate-elf-dumps.md) |
+| [`binaries/PS3_03.00.000.20170719.0_NPJB00627/`](../../binaries/PS3_03.00.000.20170719.0_NPJB00627/README.md) | [Static exports](ps3-elf-dumps.md) of the boot helper, launcher, game and shared SPU programs | [`export.py`](../../binaries/PS3_03.00.000.20170719.0_NPJB00627/export.py), [`sony.py`](../../binaries/PS3_03.00.000.20170719.0_NPJB00627/sony.py), [`ppu.py`](../../binaries/PS3_03.00.000.20170719.0_NPJB00627/ppu.py), PS3 SDK and LLVM |
 | `binaries/ANDROID_1500/` | decompiled Unity C# of the Android companion app, and `path_id_map.json` | AssetRipper, ILSpy |
 
 ## packets

@@ -66,6 +66,7 @@ PAGE_EXTENSION = re.compile(r"\.(?:md|markdown|mdown|mkd|mkdn|mdwn|mdtext|adoc|a
 
 # The directory READMEs held to the page rules. A package that shortens a README adds it here.
 SHORT_READMES = (
+    "binaries/PS3_03.00.000.20170719.0_NPJB00627/README.md",
     "research/README.md",
     "research/scripts/README.md",
     "research/prompts/README.md",

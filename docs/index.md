@@ -80,6 +80,7 @@ This map is for peers who know x86, ELF and DWARF but not this project: it lists
 - [Client patches](reference/client-patches.md): the hash chain, lineage, file offsets and `.r2` encoding of the PC executables.
 - [Protection inventory](reference/protection-inventory.md): the mechanisms in the PC dumps, their sites and their state per executable.
 - [ELF dumps](reference/elf-dumps.md): provenance, storage, verification and two file formats of the PS4 dump set.
+- [PS3 ELF dumps](reference/ps3-elf-dumps.md) covers NPJB00627 launcher `03.00.000.20170719.0`, PPU and SPU disassembly, LLVM cross-checks, SDK names and inferred types.
 - [Structure of the PS4 ELF](reference/ps4-elf-structure.md): what is unusual about `DDOORBIS.elf`, section by section.
 
 ### Game knowledge

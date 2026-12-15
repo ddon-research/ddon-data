@@ -10,6 +10,7 @@ A version is a client build number. Name the build whenever you read, write or c
 | --- | --- | --- | --- |
 | `03040008` | PC | 3 | this repository |
 | `PS4_02020005` | PS4, with debug symbols; a Season 2 build | 2 | `binaries/PS4_02020005/` here |
+| `PS3_03.00.000.20170719.0_NPJB00627` | PS3 launcher version and title ID, resource build unknown | 3.0 game and launcher | [PS3 ELF dumps](ps3-elf-dumps.md) |
 | `02030004` | PC | 2 | `D:\ddon-data-s2`, with its `recompilation/` |
 | `02030010` | PC | 2 | client only |
 | `01010004` | PC | 1 | `D:\ddon-data-s1` |
@@ -51,6 +52,12 @@ The targets of `research/ida/private-copy.sh`, each opened only as a private cop
 | `ps4` | PS4 02020005 | `PS4_DDON_02020005_2016_12_21\DDOORBIS.elf.i64` |
 
 `CURRENT-RECOVERY.json` also sits in `PS4_DDON_02020005_2016_12_21\`, and `feature*` and `spec007-*` folders beside the databases are feature copies. Never overwrite a live database from a headless copy.
+
+## PS3 ELFs
+
+The [NPJB00627 exports](ps3-elf-dumps.md) use `ddo_boot_NPDRM.elf`, `ddo_launcher_NPDRM.elf` and `DDO_NPDRM.elf` in `D:\research\DDON-binaries\IDA9.5\PS3_DDON`. These are decrypted inputs. The exporter checks the SHA-256 of each file before reading it as evidence. The SDK root is `C:\ps3-sdk-475`.
+
+The installed SDK supplies the import archives and GUID scanner. The PPU and SPU tools come from the separate [offline toolchain packages](ps3-elf-dumps.md#regeneration). Keep both packages outside the checkout.
 
 ## PS4 ELF
 

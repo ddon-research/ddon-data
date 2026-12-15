@@ -129,6 +129,42 @@ The `.r2` and `.json` files of `patches/`, against the hash tables of [Client pa
 | The same file after `iconv -f UTF-16 -t UTF-8`; `rootofallthings_chat_edit.r2` as it is | 1 byte written each | 2026-11-04 | the same |
 | `radiff2 -r`, `radiff2 -j`, `rahash2 -a sha256` and the replay of [Add a client patch layer](../how-to/add-a-client-patch-layer.md), on two 16-byte scratch files | the replay equals the modified file | 2026-11-04 | the same commands |
 
+## PS3 NPJB00627 static exports
+
+Measured on 2026-12-15 against the three original [PS3 ELFs](inputs-and-builds.md#ps3-elfs). Launcher `03.00.000.20170719.0` and the title ID identify the export. The resource build remains unknown. Columns count rows in the [dump set](ps3-elf-dumps.md), except for the instruction words counted by the verifier.
+
+| Image | PPU words | SDK GNU unresolved | SN unresolved | LLVM unresolved | Both SDK tools agree on LLVM misses | All three unresolved |
+|---|---:|---:|---:|---:|---:|---:|
+| Boot | 34,191 | 252 | 252 | 270 | 18 | 252 |
+| Launcher | 2,930,395 | 17,500 | 17,176 | 22,249 | 5,006 | 17,176 |
+| Game | 7,488,219 | 33,090 | 31,970 | 39,034 | 7,033 | 31,833 |
+| Total | 10,452,805 | 50,842 | 49,398 | 61,553 | 12,057 | 49,261 |
+
+All three PPU listings matched every executable section's addresses and bytes. Of the 12,057 LLVM misses with matching SDK mnemonics, 12,040 read as `lvlx`. Different tools miss different words. The [review tables](ps3-elf-dumps.md#ppu-cross-validation) preserve 62,992 distinct image and address pairs where at least one decoder failed. Unresolved words may include inline data.
+
+The [control-flow pass](ps3-elf-dumps.md#code-and-embedded-data) reached 10,292,933 words from descriptor roots and another 15,550 after following 20 switch tables. None of the 49,261 three-way misses was reached. The following counts are mutually exclusive. The first three rows have load, dispatch or record evidence. The remaining rows are weaker observations.
+
+| Evidence for unresolved PPU words | Boot | Launcher | Game | Total |
+|---|---:|---:|---:|---:|
+| Scalar or vector load | 29 | 9,097 | 17,701 | 26,827 |
+| Switch offset | 109 | 412 | 412 | 933 |
+| Embedded `dump` record | 0 | 7 | 7 | 14 |
+| Other zero word | 28 | 4,114 | 8,389 | 12,531 |
+| Possible vector mask | 74 | 3,287 | 4,657 | 8,018 |
+| Nearby address or repeated value | 6 | 259 | 667 | 932 |
+| Unclassified | 6 | 0 | 0 | 6 |
+| Total | 252 | 17,176 | 31,833 | 49,261 |
+
+The six unclassified boot words are all `0x7f7fffff`, the largest finite positive binary32 value. No individual load was established for those copies. As a sensitivity check, seeding unmatched 16-byte-aligned stack allocations (`stdu r1,-n(r1)` with a multiple-of-16 frame size) added only the two stubs containing `dump` records. The load and record annotations also cover 27,284 words outside the three-way misses. These include apparent instructions inside constant pools.
+
+| Image | Descriptors | Imports | Named / candidate registrations | Embedded SPU ELFs |
+|---|---:|---:|---:|---:|
+| Boot | 424 | 47 | No registration scan | 0 |
+| Launcher | 18,163 | 508 | 883 / 885 | 34 |
+| Game | 85,078 | 541 | 7,386 / 7,405 | 34 |
+
+The game and launcher have identical section 14 digests and share 34 byte-identical [SPU programs](ps3-elf-dumps.md#shared-spu-listings). Of those, 32 lack section headers. The 34 executable load segments yielded 221,124 words, including 4,503 data directives. All segment digests matched. Each parent also produced 50 SDK GUID records. Among game registrations, 292 names matched the PC 02030004 class table and 5,393 matched PS4 02020005 vtable names.
+
 ## ELF dump set, PS4_02020005
 
 > Measured on 2026-11-04.

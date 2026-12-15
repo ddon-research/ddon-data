@@ -1,0 +1,83 @@
+ELF Header:
+  Magic:   7f 45 4c 46 02 02 01 66 00 00 00 00 00 00 00 00 
+  Class:                             ELF64
+  Data:                              2's complement, big endian
+  Version:                           1 (current)
+  OS/ABI:                            CellOS Lv-2
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           PowerPC64
+  Version:                           0x1
+  Entry point address:               0xde4320
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          17403320 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         8
+  Size of section headers:           64 (bytes)
+  Number of section headers:         31
+  Section header string table index: 30
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1]                   PROGBITS        0000000000010200 000200 00002c 00  AX  0   0  4
+  [ 2]                   PROGBITS        0000000000010230 000230 b26bfc 00  AX  0   0 16
+  [ 3]                   PROGBITS        0000000000b36e2c b26e2c 000024 00  AX  0   0  4
+  [ 4]                   PROGBITS        0000000000b36e50 b26e50 006f20 00  AX  0   0  4
+  [ 5]                   PROGBITS        0000000000b3dd70 b2dd70 000244 00   A  0   0  4
+  [ 6]                   PROGBITS        0000000000b3dfb4 b2dfb4 0007f0 00   A  0   0  4
+  [ 7]                   PROGBITS        0000000000b3e7a4 b2e7a4 000004 00   A  0   0  4
+  [ 8]                   PROGBITS        0000000000b3e7a8 b2e7a8 000004 00   A  0   0  4
+  [ 9]                   PROGBITS        0000000000b3e7ac b2e7ac 000004 00   A  0   0  4
+  [10]                   PROGBITS        0000000000b3e7b0 b2e7b0 000630 00   A  0   0  4
+  [11]                   PROGBITS        0000000000b3ede0 b2ede0 000004 00   A  0   0  4
+  [12]                   PROGBITS        0000000000b3edf0 b2edf0 152990 00   A  0   0 16
+  [13]                   PROGBITS        0000000000c91780 c81780 000020 00   A  0   0  8
+  [14]                   PROGBITS        0000000000c91800 c81800 13ef00 00  WA  0   0 128
+  [15]                   PROGBITS        0000000000dd0700 dc0700 000028 00  WA  0   0  8
+  [16]                   PROGBITS        0000000000dd0728 dc0728 000040 00   A  0   0  4
+  [17]                   PROGBITS        0000000000de0000 dd0000 0007c0 00  WA  0   0  4
+  [18]                   PROGBITS        0000000000de07c0 dd07c0 000694 00  WA  0   0  4
+  [19]                   PROGBITS        0000000000de0e54 dd0e54 000004 00  WA  0   0  4
+  [20]                   PROGBITS        0000000000de0e58 dd0e58 000100 00  WA  0   0  8
+  [21]                   PROGBITS        0000000000de0f58 dd0f58 0007f0 00  WA  0   0  4
+  [22]                   PROGBITS        0000000000de1748 dd1748 023798 00  WA  0   0  8
+  [23]                   PROGBITS        0000000000e04ee0 df4ee0 000e5c 00  WA  0   0  8
+  [24]                   PROGBITS        0000000000e05d3c df5d3c 000008 00 WAT  0   0  4
+  [25]                   NOBITS          0000000000e05d48 df5d44 000178 00 WAT  0   0  8
+  [26]                   PROGBITS        0000000000e05ec0 df5ec0 29ae44 00  WA  0   0  8
+  [27]                   NOBITS          00000000010a0d80 1090d04 0ad318 00  WA  0   0 128
+  [28]                   PROGBITS        0000000000000000 1090d04 004326 00      0   0  1
+  [29]                   PROGBITS        0000000000000000 109502c 003c50 00      0   0  4
+  [30]                   STRTAB          0000000000000000 1098c7c 000135 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings)
+  I (info), L (link order), G (group), x (unknown)
+  O (extra OS processing required) o (OS specific), p (processor specific)
+  T (TLS: thread local storage)
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000010000 0x0000000000010000 0xdc0768 0xdc0768 R-E/R--/---  0x10000
+  LOAD           0xdd0000 0x0000000000de0000 0x0000000000de0000 0x2c0d04 0x36e098 RW-/RW-/---  0x10000
+  LOAD           0x1090d04 0x0000000000000000 0x0000000000000000 0x000000 0x000000 R--/---/---  0x10000
+  LOAD           0x1090d04 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW-/---/---  0x10000
+  LOAD           0x1090d04 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW-/RW-/RW-  0x10000
+  TLS            0xdf5d3c 0x0000000000e05d3c 0x0000000000e05d3c 0x000008 0x000184 R--/---/---  0x8
+  LOOS+1         0xdc0700 0x0000000000dd0700 0x0000000000dd0700 0x000028 0x000028 ---/---/---  0x8
+  LOOS+2         0xdc0728 0x0000000000dd0728 0x0000000000dd0728 0x000040 0x000040 ---/---/---  0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00                     
+   01               
+   02     
+   03     
+   04     
+   05       
+   06      
+   07      
+
+There are no relocations in this file.
