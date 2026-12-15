@@ -62,6 +62,8 @@ The targets of `research/ida/private-copy.sh`, each opened only as a private cop
 
 ## Captures
 
+The [03040008 HTTP export](../how-to/extract-http.md) used 87 captures from `D:\research\archive\ddpkg\` on 2026-12-15. Its [manifest](../../packets/http/03040008/manifest.json) identifies each file by name and SHA-256. The older capture directory below was absent on that date.
+
 `D:\research\DDON-pcaps\ddpkg\` holds the packet captures as `stream<N>-<label>-marked.pcapng`: 87 `.pcapng` files, counted on 2026-11-04. Beside them in `D:\research\DDON-pcaps\` are the toolchain (`ddon_pcap_split.exe`, `ddon_common_key_bruteforce.exe`, `SeededXorshift128.exe`, an `Arrowgene.Ddon.Cli.exe` build) and a `keys-all-in-one.csv`. The patched CLI is built elsewhere: [Patch the Arrowgene CLI](../how-to/patch-the-arrowgene-cli.md). What they became is in `packets/`: [Decrypt a capture](../how-to/decrypt-a-capture.md).
 
 ## Longplay videos

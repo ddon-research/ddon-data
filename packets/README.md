@@ -9,6 +9,7 @@ Produced by the `D:\research\DDON-pcaps` toolchain and the scripts here. Never l
 | Path | Holds | Producer |
 | --- | --- | --- |
 | `encrypted_streams/` | cleaned TCP streams as YAML | [Decrypt a capture](../docs/how-to/decrypt-a-capture.md) |
+| `http/03040008/` | HTTP messages, web stream index, DDON transactions, patch catalogues and public TLS certificates | [Extract web traffic](../docs/how-to/extract-http.md) |
 | `keys/` | session keys per stream, and their script | [Decrypt a capture](../docs/how-to/decrypt-a-capture.md) |
 | `decrypted_raw/` | one file per packet: header, body, cipher padding | [Re-annotate streams](../docs/how-to/reannotate-streams.md) |
 | `decrypted_annotated/` | the Arrowgene CLI's text dump per stream, decoded with the server emulator's C# structures, which are leads | [Re-annotate streams](../docs/how-to/reannotate-streams.md) |

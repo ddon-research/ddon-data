@@ -49,6 +49,7 @@ Where everything is: each top path and each directory that matters under it, wha
 | Path | Holds |
 | --- | --- |
 | `packets/encrypted_streams/`, `packets/keys/` | cleaned TCP streams; session keys and their script |
+| `packets/http/03040008/` | [Web traffic](../how-to/extract-http.md) indexes, DDON transactions, hashes, patch catalogues and public TLS certificates |
 | `packets/decrypted_raw/`, `packets/decrypted_json/`, `packets/decrypted_annotated/` | decoded packets, per stream |
 | `packets/patterns/03040008/` | ImHex packet patterns and `include/`, hand-written |
 | `packets/plbatch/` | the batch engine of the export |

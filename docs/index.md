@@ -18,6 +18,7 @@ This map is for peers who know x86, ELF and DWARF but not this project: it lists
 ### Packets
 
 - [Decrypt a capture](how-to/decrypt-a-capture.md): turn a pcapng into session keys and decrypted streams.
+- [Extract web traffic for 03040008](how-to/extract-http.md) to trace patch and browser traffic across all streams.
 - [Re-annotate streams](how-to/reannotate-streams.md): re-run the CLI over known streams, split the dumps, export the raw files.
 - [Patch the Arrowgene CLI](how-to/patch-the-arrowgene-cli.md): build the patched CLI those exports need.
 - [Export packets to JSON](how-to/export-packets-to-json.md): run a pattern over its raw files and read the summary.

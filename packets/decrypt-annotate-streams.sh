@@ -14,7 +14,7 @@ if [[ -z "$MAX_JOBS" ]]; then
 fi
 (( MAX_JOBS < 1 )) && MAX_JOBS=1
 
-CLI_PATH=${CLI_PATH:-"Arrowgene.Ddon.Cli.exe"}
+CLI_PATH=${CLI_PATH:-"/c/Users/morph/Documents/GitHub/Sehkah/Arrowgene.DragonsDogmaOnline.Upstream/Arrowgene.Ddon.Cli/bin/Debug/net10.0/Arrowgene.Ddon.Cli.exe"}
 KEYS_FILE=${KEYS_FILE:-"keys/keys-all-in-one.csv"}
 STREAM_DIR=${STREAM_DIR:-"encrypted_streams"}
 
